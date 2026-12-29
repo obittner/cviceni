@@ -1,0 +1,120 @@
+:root {
+  --bg: #f6f3ec;
+  --card: #ffffff;
+  --ink: #1d2b33;
+  --line: #75838a;
+  --main: #14586b;
+  --ok: #1f7a43;
+  --ok-bg: #dff3e5;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 24px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--card);
+  border: 4px solid var(--line);
+  border-radius: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:active { background: #e4eef0; }
+button:focus-visible { outline: 6px solid #e09b1a; outline-offset: 3px; }
+h1 { font-size: 34px; margin: 0; }
+
+#app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+/* Pro výpadek pravé části zorného pole: vše zůstane v levé části obrazovky */
+body.left #app { margin-left: 0; max-width: min(1100px, 62vw); }
+
+.pic { font-size: clamp(64px, 15vmin, 150px); line-height: 1.15; }
+
+/* Úvod */
+.home { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+@media (orientation: portrait) { .home { grid-template-columns: 1fr 1fr; } }
+body.left .home, .home.few { grid-template-columns: 1fr 1fr; }
+.home button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; min-height: 180px; font-size: 32px;
+}
+.small { align-self: flex-start; padding: 10px 20px; font-size: 20px; border-width: 2px; min-height: 56px; }
+
+/* Cvičení */
+.bar { display: flex; align-items: center; gap: 16px; }
+.bar button { min-width: 96px; min-height: 80px; font-size: 40px; }
+.bar .say { background: var(--main); border-color: var(--main); }
+.dots { display: flex; flex-wrap: wrap; gap: 10px; }
+.dots i { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--main); }
+.dots i.on { background: var(--main); }
+
+.target { display: flex; justify-content: center; }
+.target .pic { background: #e4eef0; border-radius: 24px; padding: 8px 40px; }
+.word { text-align: center; font-size: 44px; font-weight: 700; min-height: 56px; }
+
+.grid { flex: 1; display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+.grid.n3 { grid-template-columns: repeat(3, 1fr); }
+.grid.n6 { grid-template-columns: repeat(3, 1fr); }
+.grid.n8 { grid-template-columns: repeat(4, 1fr); }
+.grid button { min-height: 130px; min-width: 0; padding: 4px; }
+.grid.n2 .pic, .grid.n3 .pic { font-size: clamp(90px, 28vmin, 260px); }
+.grid.n4 .pic { font-size: clamp(76px, 20vmin, 190px); }
+.grid button.ok { border-color: var(--ok); border-width: 10px; background: var(--ok-bg); }
+.grid button.no { opacity: .25; }
+.grid button.back { background: var(--main); border-color: var(--main); }
+@media (orientation: portrait) {
+  .grid.n3 { grid-template-columns: 1fr; }
+  .grid.n3 .pic { font-size: clamp(76px, 22vmin, 200px); }
+  .grid.n6, .grid.n8 { grid-template-columns: 1fr 1fr; }
+}
+body.left .grid.n3 { grid-template-columns: 1fr; }
+body.left .grid.n3 .pic { font-size: clamp(64px, 14vmin, 150px); }
+body.left .grid.n6, body.left .grid.n8 { grid-template-columns: 1fr 1fr; }
+
+/* Písmena a Šipky */
+.sign { font-size: clamp(38px, 9vmin, 84px); font-weight: 700; line-height: 1.1; display: flex; justify-content: center; }
+.sign svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.model { order: -1; background: #e4eef0; border: 4px solid var(--main); border-radius: 24px; padding: 6px 22px; }
+.field { flex: 1; display: grid; gap: 12px; }
+.field button { min-width: 0; min-height: 64px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.field button.ok { border-color: var(--ok); border-width: 8px; background: var(--ok-bg); }
+.field button.no { opacity: .25; }
+.field button.hint { border-color: #e09b1a; border-width: 10px; }
+
+.big { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.big .pic { font-size: clamp(140px, 36vmin, 340px); }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.actions.two { grid-template-columns: 1fr 1fr; }
+.actions button { min-height: 120px; font-size: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.actions span { font-size: 48px; line-height: 1.2; }
+.actions .next { background: var(--main); border-color: var(--main); color: #fff; }
+
+/* Pro pomocníka */
+.help { font-size: 20px; line-height: 1.5; user-select: text; -webkit-user-select: text; }
+.help section { background: var(--card); border-radius: 18px; padding: 16px 20px; margin-bottom: 16px; }
+.help h2 { font-size: 24px; margin: 0 0 8px; }
+.help label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; }
+.help select { font: inherit; padding: 10px; border-radius: 10px; }
+.help input[type=checkbox] { width: 34px; height: 34px; flex: none; }
+.help table { width: 100%; border-collapse: collapse; }
+.help td, .help th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #d5d9da; }
+.help .row { display: flex; flex-wrap: wrap; gap: 12px; }
+.note { background: #fff1cf; border-radius: 14px; padding: 12px 16px; font-size: 20px; }
