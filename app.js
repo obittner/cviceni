@@ -10,9 +10,17 @@ const GAMES = {
   same:    { on: false, icon: "🔍", name: "Najdi",      start: gameSame },
   pairs:   { on: false, icon: "🃏", name: "Dvojice",    start: gamePairs },
   speak:   { on: false, icon: "💬", name: "Řekni",      start: gameSpeak },
-  letters: { on: true,  icon: "🔤", name: "Písmena",    start: () => fieldGame("letters") },
-  arrows:  { on: true,  icon: "➡️", name: "Šipky",      start: () => fieldGame("arrows") }
+  letters: { on: true,  icon: "letters", name: "Písmena",    start: () => fieldGame("letters") },
+  arrows:  { on: true,  icon: "arrows", name: "Šipky",      start: () => fieldGame("arrows") },
+  puzzle:  { on: true,  icon: "puzzle", name: "Obrazce", start: gamePuzzle }
 };
+// Sekce na úvodní stránce: [název, barva, hry]. Sekce bez zapnuté hry se nezobrazí.
+const SECTIONS = [
+  ["Hledání", "green", ["letters", "arrows", "same"]],
+  ["Skládání", "sand", ["puzzle"]],
+  ["Paměť", "green", ["pairs"]],
+  ["Řeč", "sand", ["listen", "speak"]]
+];
 const ACTIVE = Object.keys(GAMES).filter(g => GAMES[g].on);
 
 /* ---------- Uložená data (zůstávají jen v tomto zařízení) ---------- */
@@ -43,10 +51,10 @@ function save() {
 }
 let state = load();
 
-function today() {
-  const d = new Date();
+function dayKey(d) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
+const today = () => dayKey(new Date());
 function logDone(game) {
   const day = state.log[today()] || (state.log[today()] = {});
   day[game] = (day[game] || 0) + 1;
@@ -94,7 +102,26 @@ function el(tag, props = {}, ...kids) {
   n.append(...kids);
   return n;
 }
-const pic = p => el("div", { className: "pic", textContent: p });
+// Vlastní ikony, aby aplikace vypadala na každém zařízení stejně.
+const ICONS = {
+  home: '<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.5a4 4 0 010 5M18 7a7.5 7.5 0 010 10"/>',
+  help: '<path d="M9 17c0-2-3-3.5-3-7.5a6 6 0 0112 0c0 4-3 5.5-3 7.5zM10 20.5h4"/>',
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  again: '<path d="M19 12a7 7 0 11-2.2-5.1M19 4v4h-4"/>',
+  leaf: '<path d="M7 17C4 10 10 4 20 4c0 10-6 16-13 13zM4 20l9-9"/>',
+  right: '<path d="M4 12h16M13 5l7 7-7 7"/>',
+  puzzle: '<circle cx="12" cy="12" r="9.5"/><path d="M12 2.5v19M2.5 12h19"/>',
+  letters: '<rect x="2.5" y="2.5" width="19" height="19" rx="5"/><text x="12" y="16.2" text-anchor="middle">A</text>',
+  arrows: '<rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M7.5 12h9M13 8.5l3.5 3.5-3.5 3.5"/>'
+};
+function icon(name) {
+  const n = el("span", { className: "ico" });
+  n.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+  return n;
+}
+// Obrázek: název vlastní ikony, nebo emoji ze slovníku v data.js.
+const pic = p => el("div", { className: "pic" }, ICONS[p] ? icon(p) : p);
 function button(label, onclick, className, ...kids) {
   const b = el("button", { type: "button", className: className || "" }, ...kids);
   // Dvojité klepnutí nesmí omylem vybrat něco na právě otevřené obrazovce.
@@ -114,32 +141,80 @@ function bar(repeat, done, total) {
   const dots = el("div", { className: "dots" });
   for (let i = 0; i < total; i++) dots.append(el("i", { className: i < done ? "on" : "" }));
   return el("div", { className: "bar" },
-    button("Domů", home, "", "🏠"),
-    button("Zopakovat zadání", repeat, "say", "🔊"),
+    button("", home, "", icon("home"), "Domů"),
+    button("", repeat, "say", icon("sound"), "Přečíst"),
     dots);
 }
 
 /* ---------- Úvod a konec ---------- */
 
-function home() {
-  if (synth) synth.cancel();
-  document.body.classList.toggle("left", state.left);
-  const grid = el("div", { className: ACTIVE.length <= 2 ? "home few" : "home" });
-  for (const g of ACTIVE.map(k => GAMES[k])) {
-    grid.append(button("", () => g.start(), "", pic(g.icon), g.name));
+// Malá ukázka hry na dlaždici.
+function preview(game) {
+  const grid = (signs, target) => signs.map((s, i) => {
+    const x = i % 3 * 44 + 2, y = Math.floor(i / 3) * 44 + 2;
+    return `<rect class="${s === target ? "on" : ""}" x="${x}" y="${y}" width="40" height="40" rx="9"/>` + (typeof s === "string"
+      ? `<text x="${x + 20}" y="${y + 29.5}" text-anchor="middle">${s}</text>`
+      : `<path transform="translate(${x + 20} ${y + 20}) rotate(${s})" d="M-11 0H11M3-8l8 8-8 8"/>`);
+  }).join("");
+  const block = (x, y, view) => `<svg class="block" x="${x}" y="${y}" width="42" height="42" viewBox="${view} 50 50"><rect width="100" height="100"/><path d="${SHAPES[0][1]}"/></svg><rect class="edge" x="${x}" y="${y}" width="42" height="42"/>`;
+  const art = {
+    letters: () => grid(["K", "A", "O", "A", "K", "O"], "A"),
+    arrows: () => grid([270, 0, 270, 0, 270, 270], 0),
+    puzzle: () => block(14, 2, "0 0") + block(14, 44, "0 50") + block(56, 44, "50 50") + block(74, 1, "50 0")
+  }[game];
+  if (!art) return pic(GAMES[game].icon);
+  const n = el("div", { className: "mini" });
+  n.innerHTML = `<svg viewBox="0 0 132 88" aria-hidden="true">${art()}</svg>`;
+  return n;
+}
+// Lístek za každý den tohoto týdne, kdy se cvičilo. Bez čísel, vynechaný den jen zůstane prázdný.
+function week() {
+  const row = el("div", { className: "week" }, "Tento týden");
+  const day = new Date();
+  day.setDate(day.getDate() - (day.getDay() + 6) % 7);
+  let count = 0;
+  for (let i = 0; i < 7; i++) {
+    const on = Object.values(state.log[dayKey(day)] || {}).some(n => n > 0);
+    if (on) count++;
+    const leaf = icon("leaf");
+    if (on) leaf.classList.add("on");
+    row.append(leaf);
+    day.setDate(day.getDate() + 1);
   }
-  const nodes = [grid];
+  row.setAttribute("role", "img");
+  row.setAttribute("aria-label", `Tento týden, dny cvičení: ${count}`);
+  return row;
+}
+
+function home() {  if (synth) synth.cancel();
+  document.body.classList.toggle("left", state.left);
+  document.body.classList.remove("sand");
+  const grid = el("div", { className: "home" });
+  for (const [name, color, keys] of SECTIONS) {
+    const games = keys.filter(k => GAMES[k].on);
+    if (!games.length) continue;
+    const tiles = el("div", { className: "tiles" });
+    for (const g of games) tiles.append(button("", () => {
+      document.body.classList.toggle("sand", color === "sand");   // hra má barvu své sekce
+      GAMES[g].start();
+    }, "", preview(g), GAMES[g].name));
+    const section = el("section", { className: color }, el("h2", { textContent: name }), tiles);
+    section.style.flexGrow = games.length;       // sekce s více hrami je širší
+    grid.append(section);
+  }
+  const nodes = [el("header", { className: "top" },
+    el("h1", { textContent: "Cvičení pro mozek" }),
+    button("", helper, "small", icon("gear"), " Pro pomocníka")), grid, week()];
   if (voiceMissing()) nodes.push(el("div", { className: "note", textContent: "V zařízení chybí český hlas. Nastavení najdete v části Pro pomocníka." }));
-  nodes.push(button("", helper, "small", "⚙️ Pro pomocníka"));
   show(...nodes);
 }
 
 function finish(game) {
   show(
-    el("div", { className: "big" }, pic("🌿"), el("h1", { textContent: "Hotovo" })),
+    el("div", { className: "big" }, pic("leaf"), el("h1", { textContent: "Hotovo" })),
     el("div", { className: "actions two" },
-      button("", home, "next", el("span", { textContent: "🏠" }), "Konec"),
-      button("", () => GAMES[game].start(), "", el("span", { textContent: "🔁" }), "Znovu"))
+      button("", home, "next", icon("home"), "Konec"),
+      button("", () => GAMES[game].start(), "", icon("again"), "Znovu"))
   );
   say("Hotovo. Teď si odpočiňte.");
 }
@@ -300,7 +375,7 @@ function fieldGame(game) {
 
     const ask = () => say(task.ask);
     const top = bar(ask, 0, count);
-    const grid = el("div", { className: "field" });
+    const grid = el("div", { className: `field l${level}` });
     grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     const left = new Set();
     let errors = 0;
@@ -326,15 +401,195 @@ function fieldGame(game) {
       grid.append(cell);
     }
 
-    const help = button("Pomoc", () => {            // orámuje jeden znak, který ještě chybí
+    const help = button("", () => {            // orámuje jeden znak, který ještě chybí
       if (!left.size || grid.querySelector(".hint")) return;
       errors++;
       [...left][0].classList.add("hint");
-    }, "", "💡");
+    }, "", icon("help"), "Pomoc");
     top.insertBefore(help, top.lastChild);
-    const model = el("div", { className: "model" }, task.draw(task.target));
-    top.append(model);
-    show(top, grid);
+    // Pruh se zadáním: věta a vedle ní velký hledaný znak. Klepnutí zadání zopakuje.
+    const banner = button("", ask, "task",
+      el("span", { className: "task-text", textContent: task.ask.replace(".", "") }),
+      el("div", { className: "model" }, task.draw(task.target)));
+    show(top, banner, grid);
+    ask();
+  }
+  round(0);
+}
+
+/* ---------- Obrazce: skládání z kostiček tahem (nebo dvěma klepnutími) ---------- */
+
+// Nový obrazec přidáš jako další řádek: [název, tvar v poli 100 × 100].
+// Tvar nemá sahat až ke krajům pole, podle odstupu se pozná, kam kostička patří.
+const SHAPES = [
+  ["kruh", "M50 5a45 45 0 1 1 0 90a45 45 0 1 1 0-90z"],
+  ["čtverec", "M10 10H90V90H10z"],
+  ["trojúhelník", "M50 5L96 95H4z"],
+  ["kosočtverec", "M50 4L96 50L50 96L4 50z"],
+  ["šestiúhelník", "M27 10H73L96 50L73 90H27L4 50z"]
+];
+
+function shapePart(d, view) {
+  const n = el("div", { className: "part" });
+  n.innerHTML = `<svg viewBox="${view}" aria-hidden="true"><path d="${d}"/></svg>`;
+  return n;
+}
+
+// Rozřeže obrazec mřížkou n × n. "map" říká, která místa kostičky jsou vyplněná.
+function cutShape(d, n) {
+  const path = new Path2D(d), ctx = document.createElement("canvas").getContext("2d");
+  const size = 100 / n, parts = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const map = [];
+    for (let i = 0; i < 144; i++) {
+      map.push(ctx.isPointInPath(path, (c + (i % 12 + 0.5) / 12) * size, (r + (Math.floor(i / 12) + 0.5) / 12) * size));
+    }
+    parts.push({ map, r, c, view: `${c * size} ${r * size} ${size} ${size}`, empty: map.filter(Boolean).length < 4 });
+  }
+  return parts;
+}
+// Kostičky, které jsou okem k nerozeznání, se smějí zaměnit.
+const sameParts = (a, b) => a.map.filter((v, i) => v !== b.map[i]).length <= 6;
+
+function gamePuzzle() {
+  const shapes = shuffle(SHAPES).slice(0, 3);
+
+  function round(i) {
+    if (i >= shapes.length) return finish("puzzle");
+    const level = levelOf("puzzle");
+    const [name, d] = shapes[i];
+    const n = level === 3 ? 3 : 2;
+    const parts = cutShape(d, n);
+    const total = parts.filter(p => !p.empty).length;
+    const ask = () => say(`Složte ${name}. Přesuňte kostičky na místa.`);
+    const top = bar(ask, 0, total);
+    const board = el("div", { className: "board" });
+    const tray = el("div", { className: "tray" });
+    let slots = [], pieces = [], selected = null, placed = 0, errors = 0;
+
+    // Na lehké úrovni v mřížce slabě prosvítá celý obrazec.
+    if (level === 1) {
+      const ghost = shapePart(d, "0 0 100 100");
+      ghost.classList.add("ghost");
+      board.append(ghost);
+    }
+
+    function select(piece) {
+      if (selected) selected.b.classList.remove("sel");
+      selected = piece;
+      if (piece) piece.b.classList.add("sel");
+    }
+    function clearHint() {
+      [...slots, ...pieces].forEach(x => x.b.classList.remove("hint"));
+    }
+    function tryPlace(piece, slot) {
+      if (piece.done || slot.done) return false;
+      if (!sameParts(piece.part, slot.part)) {
+        errors++;
+        slot.b.classList.add("bad");
+        setTimeout(() => slot.b.classList.remove("bad"), 900);
+        return false;
+      }
+      piece.done = slot.done = true;
+      piece.b.classList.add("gone");
+      slot.b.append(shapePart(d, slot.part.view));
+      slot.b.classList.add("full");
+      clearHint();
+      select(null);
+      top.querySelectorAll(".dots i")[placed].classList.add("on");
+      placed++;
+      if (placed === total) {
+        board.classList.add("done");
+        logDone("puzzle");
+        if (errors <= 1) setLevel("puzzle", 1);
+        else if (errors >= 5) setLevel("puzzle", -1);
+        say(`Výborně, to je ${name}.`);
+        later(() => round(i + 1), 3500);
+      }
+      return true;
+    }
+
+    for (const part of parts) {
+      const slot = { part, done: part.empty };
+      slot.b = button(`Místo: řádek ${part.r + 1}, sloupec ${part.c + 1}`, () => {
+        if (selected) tryPlace(selected, slot);
+      }, "slot");
+      if (part.empty) slot.b.append(shapePart(d, part.view));
+      slots.push(slot);
+      board.append(slot.b);
+    }
+
+    // Místo, nad kterým je střed přetahované kostičky (stačí přibližně).
+    function slotUnder(piece) {
+      const p = piece.b.getBoundingClientRect();
+      const x = p.left + p.width / 2, y = p.top + p.height / 2;
+      let best = null, dist = p.width * 0.7;
+      for (const s of slots) {
+        if (s.done) continue;
+        const q = s.b.getBoundingClientRect();
+        const far = Math.hypot(q.left + q.width / 2 - x, q.top + q.height / 2 - y);
+        if (far < dist) { best = s; dist = far; }
+      }
+      return best;
+    }
+    function makeDraggable(piece) {
+      const b = piece.b;
+      let id = null, x0 = 0, y0 = 0, moved = false, over = null;
+      const mark = s => {
+        if (over === s) return;
+        if (over) over.b.classList.remove("over");
+        over = s;
+        if (over) over.b.classList.add("over");
+      };
+      const stop = () => { id = null; mark(null); b.classList.remove("drag"); b.style.transform = ""; };
+      b.addEventListener("pointerdown", e => {
+        if (id !== null || piece.done || e.button > 0) return;
+        id = e.pointerId; x0 = e.clientX; y0 = e.clientY; moved = false;
+        b.setPointerCapture(id);
+      });
+      b.addEventListener("pointermove", e => {
+        if (e.pointerId !== id) return;
+        const dx = e.clientX - x0, dy = e.clientY - y0;
+        if (!moved && Math.hypot(dx, dy) < 12) return;    // drobný třes není tah
+        if (!moved) { moved = true; select(null); b.classList.add("drag"); }
+        b.style.transform = `translate(${dx}px, ${dy}px)`;
+        mark(slotUnder(piece));
+      });
+      b.addEventListener("pointerup", e => {
+        if (e.pointerId !== id) return;
+        const slot = moved ? slotUnder(piece) : null;
+        stop();                                           // nesprávná kostička se sama vrátí
+        if (slot) tryPlace(piece, slot);
+      });
+      b.addEventListener("pointercancel", e => { if (e.pointerId === id) stop(); });
+      return () => moved;
+    }
+
+    for (const part of shuffle(parts.filter(p => !p.empty))) {
+      const piece = { part, done: false };
+      let wasMoved = () => false;
+      piece.b = button(`Kostička ${pieces.length + 1}`, () => {
+        if (!wasMoved() && !piece.done) select(piece);
+      }, "piece", shapePart(d, part.view));
+      wasMoved = makeDraggable(piece);
+      pieces.push(piece);
+      tray.append(piece.b);
+    }
+
+    const help = button("", () => {                  // ukáže jednu kostičku a její místo
+      const piece = selected || pieces.find(p => !p.done);
+      if (!piece || piece.done || board.querySelector(".hint")) return;
+      errors++;
+      piece.b.classList.add("hint");
+      slots.find(s => !s.done && sameParts(s.part, piece.part)).b.classList.add("hint");
+    }, "", icon("help"), "Pomoc");
+    top.insertBefore(help, top.lastChild);
+
+    const model = el("div", { className: "model shape" }, shapePart(d, "0 0 100 100"));
+    const banner = button("", ask, "task",
+      el("span", { className: "task-text", textContent: `Složte ${name}` }), model);
+    const area = el("div", { className: `puzzle n${n}` }, tray, board);
+    show(top, banner, area);
     ask();
   }
   round(0);
@@ -353,9 +608,9 @@ function gameSpeak() {
       bar(ask, i, targets.length),
       el("div", { className: "big" }, pic(t.pic), word),
       el("div", { className: "actions" },
-        button("", () => say(`${t.cue}…`), "", el("span", { textContent: "💡" }), "Pomoc"),
-        button("", () => { word.textContent = t.word; say(t.word); }, "", el("span", { textContent: "🔊" }), "Slovo"),
-        button("", () => { logDone("speak"); round(i + 1); }, "next", el("span", { textContent: "➡️" }), "Dál"))
+        button("", () => say(`${t.cue}…`), "", icon("help"), "Pomoc"),
+        button("", () => { word.textContent = t.word; say(t.word); }, "", icon("sound"), "Slovo"),
+        button("", () => { logDone("speak"); round(i + 1); }, "next", icon("right"), "Dál"))
     );
     ask();
   }
@@ -404,13 +659,13 @@ function helper() {
 
   document.body.classList.toggle("left", state.left);
   show(
-    el("div", { className: "bar" }, button("Domů", home, "", "🏠"), el("h1", { textContent: "Pro pomocníka" })),
+    el("div", { className: "bar" }, button("", home, "", icon("home"), "Domů"), el("h1", { textContent: "Pro pomocníka" })),
     el("div", { className: "help" },
       section("Nastavení",
         el("label", {}, "Rychlost hlasu", select(state.rate, [[0.6, "Pomalá"], [0.8, "Střední"], [1, "Běžná"]], v => { state.rate = v; })),
         el("label", {}, "Nejvyšší obtížnost", select(state.max, [[1, "Lehká"], [2, "Střední"], [3, "Těžší"]], v => { state.max = v; })),
         el("label", {}, "Vše zobrazit v levé části obrazovky", left),
-        button("", () => say("Dobrý den. Takto zní hlas aplikace."), "small", "🔊 Vyzkoušet hlas"),
+        button("", () => say("Dobrý den. Takto zní hlas aplikace."), "small", icon("sound"), " Vyzkoušet hlas"),
         voiceMissing() ? el("p", { className: "note", textContent: "Český hlas nebyl nalezen. Doinstalujte ho v nastavení tabletu, v části pro převod textu na řeč." }) : ""),
       section("Splněné úlohy", days.length ? table : p("Zatím tu nic není.")),
       section("Záloha",
