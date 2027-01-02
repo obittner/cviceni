@@ -213,3 +213,26 @@ body.left .home .pic { font-size: clamp(64px, 14vmin, 180px); }
 body.left .mini svg { height: clamp(76px, 16vmin, 200px); }
 body.left .home h2 { font-size: 28px; }
 body.left .top h1 { font-size: clamp(30px, 5vmin, 52px); }
+/* Barvy: misky a kuličky. Značky jsou tmavé, aby se nepletly s barvami. */
+.bowls, .balls { --b: clamp(60px, min(11vh, 7.5vw), 100px); }
+.bowls { flex: 1; display: flex; gap: 20px; min-height: 150px; }
+.bowl {
+  position: relative; flex: 1 1 0; min-width: 0; padding: 8px 8px 20px; border-width: 14px; border-radius: 28px 28px 70px 70px;
+  display: flex; flex-wrap: wrap; align-content: flex-end; align-items: center; justify-content: center; gap: 8px;
+}
+.bowl:active { background: var(--card); }
+.bowl .ball { width: calc(var(--b) * .8); height: calc(var(--b) * .8); }
+.bowl.over { box-shadow: 0 0 0 6px var(--ink); }
+.bowl.bad { opacity: .35; }
+.bowl.full::after {
+  content: "✓"; position: absolute; top: -14px; right: -14px; width: 46px; height: 46px; border-radius: 50%;
+  background: var(--ink); color: #fff; font-size: 30px; line-height: 46px; text-align: center;
+}
+.balls { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 18px; padding: 10px 0; }
+.ball { display: block; flex: none; width: var(--b); height: var(--b); padding: 0; border: 3px solid rgba(38, 53, 42, .35); border-radius: 50%; }
+.balls .ball { touch-action: none; cursor: grab; }
+.ball.sel, .ball.hint { box-shadow: 0 0 0 4px var(--bg), 0 0 0 11px var(--ink); }
+.bowl.hint { box-shadow: 0 0 0 4px var(--bg), 0 0 0 11px var(--ink); }
+.ball.drag { position: relative; z-index: 10; cursor: grabbing; box-shadow: 0 10px 24px rgba(38, 53, 42, .45); }
+.ball.gone { visibility: hidden; }
+@media (orientation: portrait) { .bowls, .balls { --b: clamp(60px, 12vw, 110px); } .bowls { max-height: 46vh; } .balls { margin: auto 0; gap: 24px; } }

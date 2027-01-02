@@ -12,12 +12,13 @@ const GAMES = {
   speak:   { on: false, icon: "💬", name: "Řekni",      start: gameSpeak },
   letters: { on: true,  icon: "letters", name: "Písmena",    start: () => fieldGame("letters") },
   arrows:  { on: true,  icon: "arrows", name: "Šipky",      start: () => fieldGame("arrows") },
-  puzzle:  { on: true,  icon: "puzzle", name: "Obrazce", start: gamePuzzle }
+  puzzle:  { on: true,  icon: "puzzle", name: "Obrazce", start: gamePuzzle },
+  colors:  { on: true,  icon: "puzzle", name: "Barvy",   start: gameColors }
 };
 // Sekce na úvodní stránce: [název, barva, hry]. Sekce bez zapnuté hry se nezobrazí.
 const SECTIONS = [
   ["Hledání", "green", ["letters", "arrows", "same"]],
-  ["Skládání", "sand", ["puzzle"]],
+  ["Skládání", "sand", ["puzzle", "colors"]],
   ["Paměť", "green", ["pairs"]],
   ["Řeč", "sand", ["listen", "speak"]]
 ];
@@ -160,7 +161,12 @@ function preview(game) {
   const art = {
     letters: () => grid(["K", "A", "O", "A", "K", "O"], "A"),
     arrows: () => grid([270, 0, 270, 0, 270, 270], 0),
-    puzzle: () => block(14, 2, "0 0") + block(14, 44, "0 50") + block(56, 44, "50 50") + block(74, 1, "50 0")
+    puzzle: () => block(14, 2, "0 0") + block(14, 44, "0 50") + block(56, 44, "50 50") + block(74, 1, "50 0"),
+    colors: () => ["červená", "modrá", "žlutá"].map((c, i) => {
+      const x = i * 44 + 3, ball = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="9" fill="${COLORS[c]}"/>`;
+      return `<rect x="${x}" y="36" width="38" height="48" rx="10" style="stroke:${COLORS[c]};stroke-width:5"/>`
+        + ball(x + 19, 69) + (i === 1 ? ball(x + 19, 16) : ball(x + 19, 50));
+    }).join("")
   }[game];
   if (!art) return pic(GAMES[game].icon);
   const n = el("div", { className: "mini" });
@@ -417,6 +423,43 @@ function fieldGame(game) {
   round(0);
 }
 
+/* ---------- Tah prstem, společný pro Obrazce a Barvy ---------- */
+
+// under(piece) najde místo pod kostičkou, drop(piece, místo) ji zkusí položit.
+// Vrací funkci, která řekne, jestli poslední dotyk byl tah (a ne klepnutí).
+function makeDraggable(piece, under, drop, start) {
+  const b = piece.b;
+  let id = null, x0 = 0, y0 = 0, moved = false, over = null;
+  const mark = s => {
+    if (over === s) return;
+    if (over) over.b.classList.remove("over");
+    over = s;
+    if (over) over.b.classList.add("over");
+  };
+  const stop = () => { id = null; mark(null); b.classList.remove("drag"); b.style.transform = ""; };
+  b.addEventListener("pointerdown", e => {
+    if (id !== null || piece.done || e.button > 0) return;
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; moved = false;
+    b.setPointerCapture(id);
+  });
+  b.addEventListener("pointermove", e => {
+    if (e.pointerId !== id) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!moved && Math.hypot(dx, dy) < 12) return;    // drobný třes není tah
+    if (!moved) { moved = true; start(); b.classList.add("drag"); }
+    b.style.transform = `translate(${dx}px, ${dy}px)`;
+    mark(under(piece));
+  });
+  b.addEventListener("pointerup", e => {
+    if (e.pointerId !== id) return;
+    const place = moved ? under(piece) : null;
+    stop();                                           // co nepatří na místo, se samo vrátí
+    if (place) drop(piece, place);
+  });
+  b.addEventListener("pointercancel", e => { if (e.pointerId === id) stop(); });
+  return () => moved;
+}
+
 /* ---------- Obrazce: skládání z kostiček tahem (nebo dvěma klepnutími) ---------- */
 
 // Nový obrazec přidáš jako další řádek: [název, tvar v poli 100 × 100].
@@ -532,46 +575,13 @@ function gamePuzzle() {
       }
       return best;
     }
-    function makeDraggable(piece) {
-      const b = piece.b;
-      let id = null, x0 = 0, y0 = 0, moved = false, over = null;
-      const mark = s => {
-        if (over === s) return;
-        if (over) over.b.classList.remove("over");
-        over = s;
-        if (over) over.b.classList.add("over");
-      };
-      const stop = () => { id = null; mark(null); b.classList.remove("drag"); b.style.transform = ""; };
-      b.addEventListener("pointerdown", e => {
-        if (id !== null || piece.done || e.button > 0) return;
-        id = e.pointerId; x0 = e.clientX; y0 = e.clientY; moved = false;
-        b.setPointerCapture(id);
-      });
-      b.addEventListener("pointermove", e => {
-        if (e.pointerId !== id) return;
-        const dx = e.clientX - x0, dy = e.clientY - y0;
-        if (!moved && Math.hypot(dx, dy) < 12) return;    // drobný třes není tah
-        if (!moved) { moved = true; select(null); b.classList.add("drag"); }
-        b.style.transform = `translate(${dx}px, ${dy}px)`;
-        mark(slotUnder(piece));
-      });
-      b.addEventListener("pointerup", e => {
-        if (e.pointerId !== id) return;
-        const slot = moved ? slotUnder(piece) : null;
-        stop();                                           // nesprávná kostička se sama vrátí
-        if (slot) tryPlace(piece, slot);
-      });
-      b.addEventListener("pointercancel", e => { if (e.pointerId === id) stop(); });
-      return () => moved;
-    }
-
     for (const part of shuffle(parts.filter(p => !p.empty))) {
       const piece = { part, done: false };
       let wasMoved = () => false;
       piece.b = button(`Kostička ${pieces.length + 1}`, () => {
         if (!wasMoved() && !piece.done) select(piece);
       }, "piece", shapePart(d, part.view));
-      wasMoved = makeDraggable(piece);
+      wasMoved = makeDraggable(piece, slotUnder, tryPlace, () => select(null));
       pieces.push(piece);
       tray.append(piece.b);
     }
@@ -590,6 +600,120 @@ function gamePuzzle() {
       el("span", { className: "task-text", textContent: `Složte ${name}` }), model);
     const area = el("div", { className: `puzzle n${n}` }, tray, board);
     show(top, banner, area);
+    ask();
+  }
+  round(0);
+}
+
+/* ---------- Barvy: třídění kuliček do misek tahem (nebo dvěma klepnutími) ---------- */
+
+const COLORS = {
+  "červená": "#c8322b", "modrá": "#1f62b0", "žlutá": "#f2c61c", "zelená": "#3f8f3a", "oranžová": "#ee7a1b",
+  "růžová": "#ee8fb5", "fialová": "#7a3f98", "černá": "#2b2b2b", "hnědá": "#7a4a25",
+  "světle modrá": "#8cc3ee", "světle zelená": "#a9d57f"
+};
+// Misky pro každou úroveň. Na třetí jsou barvy podobné. Červená a zelená nejsou nikdy spolu, lidé si je často pletou.
+const COLOR_SETS = {
+  1: [["červená", "modrá", "žlutá"], ["zelená", "modrá", "žlutá"], ["oranžová", "modrá", "černá"], ["růžová", "žlutá", "modrá"]],
+  2: [["červená", "modrá", "žlutá", "černá"], ["zelená", "modrá", "žlutá", "růžová"], ["oranžová", "modrá", "růžová", "černá"], ["zelená", "žlutá", "fialová", "černá"]],
+  3: [["červená", "oranžová", "žlutá", "růžová"], ["modrá", "světle modrá", "fialová", "růžová"], ["zelená", "světle zelená", "modrá", "světle modrá"], ["hnědá", "oranžová", "žlutá", "červená"]]
+};
+
+function gameColors() {
+  const ROUNDS_COLORS = 3, used = [];
+
+  function round(i) {
+    if (i >= ROUNDS_COLORS) return finish("colors");
+    const level = levelOf("colors");
+    const set = shuffle(COLOR_SETS[level].filter(s => !used.includes(s)))[0];
+    used.push(set);
+    const names = shuffle(set);
+    // Dvě kuličky od každé barvy, na třetí úrovni dvě barvy po třech.
+    const list = names.flatMap((c, k) => Array(level === 3 && k < 2 ? 3 : 2).fill(c));
+    const total = list.length;
+    const ask = () => say("Roztřiďte kuličky podle barvy.");
+    const top = bar(ask, 0, total);
+    const tray = el("div", { className: "balls" });
+    const row = el("div", { className: "bowls" });
+    const balls = [];
+    let selected = null, placed = 0, errors = 0;
+
+    function select(ball) {
+      if (selected) selected.b.classList.remove("sel");
+      selected = ball;
+      if (ball) ball.b.classList.add("sel");
+    }
+    function tryPlace(ball, bowl) {
+      if (ball.done) return;
+      if (ball.color !== bowl.color) {
+        errors++;
+        bowl.b.classList.add("bad");
+        setTimeout(() => bowl.b.classList.remove("bad"), 900);
+        return;
+      }
+      ball.done = true;
+      ball.b.classList.add("gone");
+      const copy = el("span", { className: "ball" });
+      copy.style.background = COLORS[ball.color];
+      bowl.b.append(copy);
+      [...balls, ...bowls].forEach(x => x.b.classList.remove("hint"));
+      select(null);
+      top.querySelectorAll(".dots i")[placed].classList.add("on");
+      placed++;
+      if (balls.every(x => x.done || x.color !== bowl.color)) bowl.b.classList.add("full");
+      if (placed < total) return say(ball.color);
+      logDone("colors");
+      if (errors <= 1) setLevel("colors", 1);
+      else if (errors >= 5) setLevel("colors", -1);
+      say("Výborně, máte roztříděno.");
+      later(() => round(i + 1), 3500);
+    }
+
+    const bowls = names.map(color => {
+      const bowl = { color };
+      bowl.b = button(`Miska: ${color}`, () => { if (selected) tryPlace(selected, bowl); }, "bowl");
+      bowl.b.style.borderColor = COLORS[color];
+      row.append(bowl.b);
+      return bowl;
+    });
+
+    // Miska pod středem kuličky. Stačí i kousek vedle.
+    function bowlUnder(ball) {
+      const p = ball.b.getBoundingClientRect();
+      const x = p.left + p.width / 2, y = p.top + p.height / 2;
+      let best = null, dist = p.width * 0.5;
+      for (const bowl of bowls) {
+        const q = bowl.b.getBoundingClientRect();
+        const far = Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom));
+        if (far < dist) { best = bowl; dist = far; }
+      }
+      return best;
+    }
+
+    for (const color of shuffle(list)) {
+      const ball = { color, done: false };
+      let wasMoved = () => false;
+      ball.b = button(`Kulička: ${color}`, () => {
+        if (!wasMoved() && !ball.done) select(ball);
+      }, "ball");
+      ball.b.style.background = COLORS[color];
+      wasMoved = makeDraggable(ball, bowlUnder, tryPlace, () => select(null));
+      balls.push(ball);
+      tray.append(ball.b);
+    }
+
+    const help = button("", () => {                  // ukáže jednu kuličku a její misku
+      const ball = selected || balls.find(x => !x.done);
+      if (!ball || ball.done || row.querySelector(".hint")) return;
+      errors++;
+      ball.b.classList.add("hint");
+      bowls.find(x => x.color === ball.color).b.classList.add("hint");
+    }, "", icon("help"), "Pomoc");
+    top.insertBefore(help, top.lastChild);
+
+    const banner = button("", ask, "task",
+      el("span", { className: "task-text", textContent: "Roztřiďte kuličky podle barvy" }));
+    show(top, banner, row, tray);
     ask();
   }
   round(0);
